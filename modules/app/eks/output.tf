@@ -37,3 +37,23 @@ output "cluster_primary_security_group_id" {
   description = "Cluster security group that was created by Amazon EKS for the cluster. Managed node groups use this security group for control-plane-to-data-plane communication. Referred to as 'Cluster security group' in the EKS console"
   value       = module.eks.cluster_primary_security_group_id
 }
+
+output "karpenter_security_group_id" {
+  description = "Security Group to be Attached to the Nodes Provisioned by Karpenters"
+  value       = module.karpenter_node_sg.security_group_id
+}
+
+output "karpenter_role_name" {
+  description = "Name of the IAM Role to be Attached to the Nodes Provisioned by Kaprneter"
+  value       = module.karpenter_role.node_iam_role_name
+}
+
+output "karpenter_role_arn" {
+  description = "Name of the IAM Role to be Attached to the Nodes Provisioned by Kaprneter"
+  value       = module.karpenter_role.node_iam_role_arn
+}
+
+output "karpenter_queue_name" {
+  description = "Queue Used for Node Termination Handler for Spot Instances"
+  value       = module.karpenter_role.queue_name
+}

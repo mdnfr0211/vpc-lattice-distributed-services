@@ -1,12 +1,15 @@
+data "aws_caller_identity" "current" {}
+
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
-  version = "19.17.2"
+  version = "~> 21.0"
 
-  cluster_name                   = var.eks_name
-  cluster_version                = var.eks_version
-  cluster_endpoint_public_access = true
+  name               = var.eks_name
+  kubernetes_version = var.eks_version
 
-  cluster_addons = {
+  endpoint_public_access = var.endpoint_public_access
+
+  addons = {
     coredns = {
       most_recent = true
     }
@@ -20,33 +23,17 @@ module "eks" {
     aws-ebs-csi-driver = {
       most_recent = true
     }
+    eks-pod-identity-agent = {
+      most_recent = true
+    }
   }
 
   vpc_id                   = var.vpc_id
   subnet_ids               = var.subnet_ids
   control_plane_subnet_ids = var.control_plane_subnet_ids
 
-  create_cluster_security_group = true
-  create_node_security_group    = false
-
-  cluster_security_group_additional_rules = {
-    karpenter = {
-      description              = "VPC Lattice"
-      protocol                 = "-1"
-      from_port                = 0
-      to_port                  = 0
-      type                     = "ingress"
-      source_security_group_id = var.karpenter_sg
-    }
-  }
-
-  eks_managed_node_group_defaults = {
-    use_custom_launch_template = false
-
-    ami_type       = "BOTTLEROCKET_x86_64"
-    platform       = "bottlerocket"
-    instance_types = ["t3.medium", "t3a.medium"]
-  }
+  create_security_group      = true
+  create_node_security_group = false
 
   eks_managed_node_groups = {
     default = {
@@ -55,23 +42,35 @@ module "eks" {
       min_size       = 1
       max_size       = 2
       desired_size   = 2
-      instance_types = ["t3.medium"]
+      instance_types = ["t3.small"]
       disk_size      = 50
-      remote_access  = {}
     }
   }
 
-  manage_aws_auth_configmap = true
-  aws_auth_roles = [
-    {
-      rolearn  = var.karpenter_role
-      username = "system:node:{{EC2PrivateDNSName}}"
-      groups = [
-        "system:bootstrappers",
-        "system:nodes",
-      ]
-    },
-  ]
+  authentication_mode = "API_AND_CONFIG_MAP"
+  access_entries = {
+    1 = {
+      kubernetes_groups = []
+      principal_arn     = data.aws_caller_identity.current.arn
+      policy_associations = {
+        1 = {
+          policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+          access_scope = {
+            type = "cluster"
+          }
+        }
+      }
+    }
+  }
 
   tags = var.tags
+}
+
+resource "aws_security_group_rule" "eks_allow_karpenter" { # To Avoid Circular Depedendency with Karpenter Node SG Module
+  type                     = "ingress"
+  to_port                  = 0
+  protocol                 = "-1"
+  source_security_group_id = module.karpenter_node_sg.security_group_id
+  from_port                = 0
+  security_group_id        = module.eks.cluster_security_group_id
 }

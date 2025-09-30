@@ -20,11 +20,11 @@ resource "kubernetes_deployment_v1" "nginx" {
       }
       spec {
         container {
-          image = "nginx:1.25.3"
+          image = "nginx:latest"
           name  = "nginx"
           resources {
             limits = {
-              cpu    = "1"
+              cpu    = "500m"
               memory = "500Mi"
             }
             requests = {

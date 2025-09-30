@@ -1,3 +1,5 @@
+data "aws_region" "current" {}
+
 data "aws_ami" "ubuntu" {
   most_recent = true
 
@@ -16,6 +18,6 @@ data "aws_ami" "ubuntu" {
 
 data "aws_availability_zones" "available" {}
 
-data "aws_kms_key" "ebs" {
-  key_id = "alias/aws/ebs"
+data "aws_ec2_managed_prefix_list" "lattice" {
+  name = "com.amazonaws.${data.aws_region.current.region}.vpc-lattice"
 }

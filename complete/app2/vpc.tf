@@ -1,7 +1,7 @@
 module "vpc" {
   source = "../../modules/base/vpc"
 
-  vpc_name = format("%s-%s", var.vpc_name, var.env)
+  vpc_name = local.vpc.name
   azs      = slice(data.aws_availability_zones.available.names, 0, 3)
 
   cidr_range = "10.0.0.0/16"
@@ -13,6 +13,6 @@ module "vpc" {
   single_nat_gateway = true
 
   private_subnet_tags = {
-    "karpenter.sh/discovery" = format("%s-%s-%s", var.cluster_name, "cluster", var.env)
+    "karpenter.sh/discovery" = local.eks.name
   }
 }

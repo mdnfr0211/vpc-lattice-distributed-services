@@ -5,22 +5,27 @@ This repository provides example code for deploying service-to-service communica
 ![Diag](https://github.com/mdnfr0211/aws-vpc-lattice/assets/55761300/3b1bb33a-74a4-4336-b90c-f65231ac6f47)
 
 
-## Prerequisites
+## 📋 Prerequisites
 
 - Terraform: The infrastructure is managed using Terraform. Ensure it is installed on your local machine
 - AWS CLI: Make sure you have the AWS Command Line Interface installed to interact with your AWS resources.
 - kubectl: Kubernetes command-line tool, kubectl, is required for interacting with EKS clusters.
 - AWS Accounts: You need AWS account(s) with IAM user(s) possessing the necessary permissions. The deployment instructions are flexible and support both single and multiple AWS accounts. Choose the pattern that aligns with your testing preferences
 
-## Architecture Overview
+## 🏗️ Architecture Overview
 
 The design consists of four AWS accounts, each with a private VPC within the overlapping CIDR range of 10.0.0.0/16.
 
-- An EC2 instance in Account A acts as the central communication point, utilizing VPC Lattice to reach private services like ECS, EKS, and EC2 instances in other accounts.
-- Account C hosts an ECS service behind an internal application load balancer, accessible via VPC Lattice.
-- Account D includes two VPCs: one with EKS and an Application Gateway Controller managing VPC Lattice, and another with an EC2 instance, both interacting with Account A through VPC Lattice.
+- Account A hosts the consumer EC2 instance that acts as the central communication point, utilizing VPC Lattice to reach private services in other accounts.
+- Account B hosts the VPC Lattice service network and uses AWS Resource Access Manager (RAM) to share it across accounts that require connectivity.
+- Account C hosts an ECS service with direct integration to VPC Lattice.
+- Account D hosts both an EKS cluster and an EC2 instance in separate VPCs, both connecting through VPC Lattice.
 
-## Technology Stack
+## ⚠️ Known Issues
+
+**VPC Lattice ECS Integration**: The VPC Lattice integration with ECS is not perfect and stable. During decommissioning of ECS services, tasks may get stuck in a deprovisioning state. In such cases, AWS support intervention may be required to completely remove the stuck resources.
+
+## 🛠️ Technology Stack
 
 - Amazon Web Services
   - Amazon Virtual Private Cloud (VPC)
@@ -32,32 +37,85 @@ The design consists of four AWS accounts, each with a private VPC within the ove
   - Terraform
 
 
-## Code Structure
+## 📁 Code Structure
 ```
 .
 ├── complete
 │   ├── app1
+│   │   ├── data.tf
+│   │   ├── ecs.tf
+│   │   ├── lattice.tf
+│   │   ├── local.tf
+│   │   ├── provider.tf
+│   │   ├── terraform.auto.tfvars
+│   │   ├── terraform.tfstate
+│   │   ├── terraform.tfstate.backup
+│   │   ├── variable.tf
+│   │   ├── version.tf
+│   │   └── vpc.tf
 │   ├── app2
+│   │   ├── crds
+│   │   │   └── gateway-controller.yaml
+│   │   ├── data.tf
+│   │   ├── eks.tf
+│   │   ├── karpenter.tf
+│   │   ├── lattice.tf
+│   │   ├── local.tf
+│   │   ├── nginx.tf
+│   │   ├── provider.tf
+│   │   ├── terraform.auto.tfvars
+│   │   ├── terraform.tfstate
+│   │   ├── terraform.tfstate.backup
+│   │   ├── variable.tf
+│   │   ├── version.tf
+│   │   └── vpc.tf
 │   ├── app3
+│   │   ├── data.tf
+│   │   ├── ec2.tf
+│   │   ├── lattice.tf
+│   │   ├── local.tf
+│   │   ├── nginx.sh
+│   │   ├── provider.tf
+│   │   ├── terraform.auto.tfvars
+│   │   ├── terraform.tfstate
+│   │   ├── terraform.tfstate.backup
+│   │   ├── variable.tf
+│   │   ├── version.tf
+│   │   └── vpc.tf
 │   ├── consumer
+│   │   ├── data.tf
+│   │   ├── ec2.tf
+│   │   ├── lattice.tf
+│   │   ├── local.tf
+│   │   ├── provider.tf
+│   │   ├── terraform.auto.tfvars
+│   │   ├── terraform.tfstate
+│   │   ├── terraform.tfstate.backup
+│   │   ├── variable.tf
+│   │   ├── version.tf
+│   │   └── vpc.tf
 │   └── vpc-lattice
-└── modules
-    ├── app
-    │   ├── alb
-    │   ├── ec2
-    │   ├── ecs
-    │   │   └── container_definition
-    │   ├── eks
-    │   └── lambda
-    └── base
-        ├── iam
-        │   ├── eks-sa
-        │   └── iam-assumable
-        ├── s3
-        └── vpc
+│       ├── lattice.tf
+│       ├── provider.tf
+│       ├── terraform.auto.tfvars
+│       ├── terraform.tfstate
+│       ├── variable.tf
+│       └── version.tf
+├── modules
+    ├── app
+    │   └── eks
+    │       ├── karpenter.tf
+    │       ├── main.tf
+    │       ├── output.tf
+    │       └── variable.tf
+    └── base
+        └── vpc
+            ├── main.tf
+            ├── output.tf
+            └── variable.tf
 ```
 
-## Instruction
+## 📖 Instructions
 
 Do terraform init, plan and apply on the respective order
 
@@ -74,7 +132,7 @@ Deploy VPC Lattice and RAM (Account B)
 
 Follow the Same approach for other directories
 
-## Output
+## 📊 Output
 
 ### VPC Lattice
 

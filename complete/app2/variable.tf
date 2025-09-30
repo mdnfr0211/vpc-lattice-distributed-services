@@ -8,26 +8,6 @@ variable "account_ids" {
   type        = list(number)
 }
 
-variable "env" {
-  description = "Environment"
-  type        = string
-
-  validation {
-    condition     = can(regex("^dev$|^uat$|^prd$", var.env))
-    error_message = "Invalid environment, Must be one of dev|uat|prd"
-  }
-}
-
-variable "cluster_name" {
-  description = "Name to be associated with EKS cluster Name"
-  type        = string
-}
-
-variable "vpc_name" {
-  description = "Name of the VPC"
-  type        = string
-}
-
 variable "service_network_name" {
   description = "Name of the Shared Service Network"
   type        = string
