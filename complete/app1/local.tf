@@ -1,26 +1,14 @@
 locals {
-  ecs_task = {
-    api = {
-      ecs_service     = var.service_name
-      container_name  = "nginx"
-      container_image = "nginx:latest"
-      task_cpu        = 1024
-      task_memory     = 2048
-      cw_log_group    = "/aws/ecs/${var.cluster_name}/${var.service_name}"
-      docker_volumes  = []
-      efs_volumes     = []
-      task_role_arn   = module.iam.iam_role_arn
-      env             = []
-      secrets         = []
-    }
+  ecs = {
+    cluster_name        = "vpc-lattice-demo-cluster"
+    service_name        = "vpc-lattice-demo-service-1"
+    container_name      = "demo-app"
+    container_port      = 80
+    container_port_name = "nginx"
+    tg_name             = "vpc-lattice-demo-tg"
   }
 
-  s3_buckets = {
-    alb_log = {
-      name             = "${var.alb_name}-alb-log"
-      object_ownership = "BucketOwnerPreferred"
-      acl              = "log-delivery-write"
-      attach_lb_log    = true
-    }
+  vpc = {
+    name = "vpc-lattice-demo"
   }
 }

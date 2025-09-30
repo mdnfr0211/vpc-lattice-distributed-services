@@ -1,66 +1,96 @@
-module "ecs" {
-  source = "../../modules/app/ecs/cluster"
 
-  cluster_name = format("%s-%s", var.cluster_name, var.env)
-  ecs_service = {
-    service = {
-      name                = format("%s-%s", var.service_name, var.env)
-      cpu                 = 512
-      memory              = 1024
-      task_definition_arn = module.ecs_task["api"].arn
-      load_balancer = {
-        service = {
-          target_group_arn = module.alb.target_group_arn
-          container_name   = "nginx"
-          container_port   = 80
-        }
+module "ecs_cluster" {
+  source  = "terraform-aws-modules/ecs/aws//modules/cluster"
+  version = "~> 6.0"
+
+  name = local.ecs.cluster_name
+
+  cloudwatch_log_group_retention_in_days = 7
+  configuration = {
+    execute_command_configuration = {
+      logging = "OVERRIDE"
+      log_configuration = {
+        cloud_watch_log_group_name = "/aws/ecs/${local.ecs.cluster_name}"
       }
-      sg_ids = [
-        module.sg.security_group_id
-      ]
-      subnet_ids = module.vpc.private_subnet_ids
     }
   }
 }
 
+module "ecs_service" {
+  source  = "terraform-aws-modules/ecs/aws//modules/service"
+  version = "~> 6.0"
 
-module "ecs_task" {
-  source = "../../modules/app/ecs/container_definition"
+  name        = local.ecs.service_name
+  cluster_arn = module.ecs_cluster.arn
 
-  for_each = local.ecs_task
 
-  ecs_service     = each.value.ecs_service
-  container_name  = each.value.container_name
-  container_image = each.value.container_image
-  task_cpu        = each.value.task_cpu
-  task_memory     = each.value.task_memory
-  docker_volumes  = each.value.docker_volumes
-  efs_volumes     = each.value.efs_volumes
-  task_role_arn   = each.value.task_role_arn
-  cw_log_group    = each.value.cw_log_group
-  region          = var.region
-  secrets         = each.value.secrets
-  environment     = each.value.env
+  container_definitions = {
+    nginx = {
+      cpu       = 256
+      memory    = 512
+      essential = true
+      image     = "nginx:latest"
+      portMappings = [
+        {
+          name          = local.ecs.container_port_name
+          containerPort = 80
+          hostPort      = 80
+          protocol      = "tcp"
+          appProtocol   = "http"
+        }
+      ]
+      readonlyRootFilesystem = false
+    }
+  }
+
+  create_infrastructure_iam_role = false
+  infrastructure_iam_role_arn    = module.iam_role.arn
+
+  vpc_lattice_configurations = {
+    role_arn         = ""
+    target_group_arn = aws_vpclattice_target_group.main.arn
+    port_name        = local.ecs.container_port_name
+  }
+
+  subnet_ids = module.vpc.private_subnet_ids
+  security_group_ingress_rules = {
+    lattice = {
+      description    = "VPC Lattice"
+      from_port      = local.ecs.container_port
+      ip_protocol    = "tcp"
+      prefix_list_id = data.aws_ec2_managed_prefix_list.lattice.id
+    }
+  }
+  security_group_egress_rules = {
+    all = {
+      ip_protocol = "-1"
+      cidr_ipv4   = "0.0.0.0/0"
+    }
+  }
 }
 
-module "alb" {
-  depends_on = [module.s3]
-  source     = "../../modules/app/alb"
+module "iam_role" {
+  source  = "terraform-aws-modules/iam/aws//modules/iam-role"
+  version = "~> 6.0"
 
-  alb_name      = format("%s-%s", var.alb_name, var.env)
-  tg_name       = format("%s-%s", var.tg_name, var.env)
-  subnet_ids    = module.vpc.private_subnet_ids
-  vpc_id        = module.vpc.id
-  log_bucket_id = module.s3["alb_log"].bucket_id
-}
+  name = local.ecs.service_name
 
-module "s3" {
-  for_each = local.s3_buckets
+  use_name_prefix = true
 
-  source = "../../modules/base/s3"
+  trust_policy_permissions = {
+    TrustServiceToAssume = {
+      principals = [{
+        type = "Service"
+        identifiers = [
+          "ecs.amazonaws.com",
+        ]
+      }]
+      actions = ["sts:AssumeRole"]
+      effect  = "Allow"
+    }
+  }
 
-  bucket_name      = each.value.name
-  acl              = each.value.acl
-  object_ownership = each.value.object_ownership
-  attach_lb_log    = each.value.attach_lb_log
+  policies = {
+    AmazonECSInfrastructureRolePolicyForVpcLattice = "arn:aws:iam::aws:policy/AmazonECSInfrastructureRolePolicyForVpcLattice"
+  }
 }

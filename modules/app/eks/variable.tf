@@ -8,6 +8,12 @@ variable "eks_version" {
   type        = string
 }
 
+variable "endpoint_public_access" {
+  description = "Indicates whether or not the Amazon EKS public API server endpoint is enabled"
+  type        = bool
+  default     = true
+}
+
 variable "vpc_id" {
   description = "ID of the VPC where the cluster security group will be provisioned"
   type        = string
@@ -23,18 +29,8 @@ variable "control_plane_subnet_ids" {
   type        = list(string)
 }
 
-variable "karpenter_role" {
-  description = "IAM Role of the Karpenter which will be attached to the Nodes"
-  type        = string
-}
-
 variable "tags" {
   description = "Tags to be associated with the EKS cluster and Services"
   type        = map(any)
   default     = {}
-}
-
-variable "karpenter_sg" {
-  description = "Security Group ID of the Karpenter Nodes"
-  type        = string
 }

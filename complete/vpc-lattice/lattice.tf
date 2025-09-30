@@ -1,6 +1,6 @@
 resource "aws_vpclattice_service_network" "main" {
   auth_type = "NONE"
-  name      = "lattice-service-network-${var.env}"
+  name      = "lattice-service-network"
 }
 
 # resource "aws_ram_resource_share" "main" {

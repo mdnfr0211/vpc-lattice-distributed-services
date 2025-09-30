@@ -1,73 +1,3 @@
-module "karpenter_sa_role" {
-  source = "../../modules/base/iam/eks-sa"
-
-  role_name = format("%s-%s-%s", "karpenter", "sa-role", var.env)
-
-  attach_vpc_cni_policy = true
-  vpc_cni_enable_ipv4   = true
-
-  oidc_provider_arn = module.eks.oidc_provider_arn
-  namespaces        = ["karpenter:karpenter"]
-
-  create_policy = true
-  policy_name   = format("%s-%s-%s", "karpenter", "sa-policy", var.env)
-  policy        = data.aws_iam_policy_document.karpenter.json
-}
-
-module "karpenter" {
-  source  = "terraform-aws-modules/eks/aws//modules/karpenter"
-  version = "19.17.2"
-
-  cluster_name           = module.eks.cluster_name
-  irsa_oidc_provider_arn = module.eks.oidc_provider_arn
-
-  create_irsa = false
-
-  iam_role_additional_policies = {
-    AmazonSSMManagedInstanceCore = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
-  }
-}
-
-module "karpenter_node_sg" {
-  source  = "terraform-aws-modules/security-group/aws"
-  version = "5.1.0"
-
-  name        = format("%s-%s", "karpenter-node", "sg")
-  description = "Managed by Terraform"
-
-  vpc_id = module.vpc.id
-
-  ingress_with_source_security_group_id = [
-    {
-      from_port                = 0
-      to_port                  = 0
-      protocol                 = -1
-      description              = "EKS Cluster Security Group"
-      source_security_group_id = module.eks.cluster_primary_security_group_id
-    }
-  ]
-
-  ingress_with_cidr_blocks = [
-    {
-      from_port   = 0
-      to_port     = 0
-      protocol    = -1
-      description = "VPC Lattice"
-      cidr_blocks = "169.254.171.0/24"
-    }
-  ]
-
-  egress_with_cidr_blocks = [
-    {
-      from_port   = 0
-      to_port     = 0
-      protocol    = -1
-      description = "Egress - Allow all traffic"
-      cidr_blocks = "0.0.0.0/0"
-    }
-  ]
-}
-
 resource "helm_release" "karpenter" {
   namespace        = "karpenter"
   create_namespace = true
@@ -77,7 +7,7 @@ resource "helm_release" "karpenter" {
   repository_username = data.aws_ecrpublic_authorization_token.token.user_name
   repository_password = data.aws_ecrpublic_authorization_token.token.password
   chart               = "karpenter"
-  version             = "v0.33.0"
+  version             = "1.7.0"
 
   set {
     name  = "settings.clusterName"
@@ -85,19 +15,43 @@ resource "helm_release" "karpenter" {
   }
 
   set {
-    name  = "serviceAccount.annotations.eks\\.amazonaws\\.com/role-arn"
-    value = module.karpenter_sa_role.iam_role_arn
+    name  = "settings.interruptionQueueName"
+    value = module.eks.karpenter_queue_name
   }
 
   set {
-    name  = "settings.interruptionQueueName"
-    value = module.karpenter.queue_name
+    name  = "controller.resources.requests.cpu"
+    value = "100m"
+  }
+
+  set {
+    name  = "controller.resources.requests.memory"
+    value = "128Mi"
+  }
+
+  set {
+    name  = "controller.resources.limits.cpu"
+    value = "1000m"
+  }
+
+  set {
+    name  = "controller.resources.limits.memory"
+    value = "1Gi"
+  }
+
+  set {
+    name  = "controller.env[0].name"
+    value = "AWS_REGION"
+  }
+  set {
+    name  = "controller.env[0].value"
+    value = data.aws_region.current.region
   }
 }
 
 resource "kubectl_manifest" "karpenter_nodepool" {
   yaml_body = <<-YAML
-    apiVersion: karpenter.sh/v1beta1
+    apiVersion: karpenter.sh/v1
     kind: NodePool
     metadata:
       name: nginx
@@ -113,18 +67,19 @@ resource "kubectl_manifest" "karpenter_nodepool" {
           consolidation:
             enabled: true
           nodeClassRef:
-            apiVersion: karpenter.k8s.aws/v1beta1
+            group: karpenter.k8s.aws
             kind: EC2NodeClass
             name: default
           requirements:
             - key: karpenter.sh/capacity-type
               operator: In
               values:
-                - spot
+                - on-demand
             - key: node.kubernetes.io/instance-type
               operator: In
               values:
-                - t2.micro
+                - t3.small
+                - c7i-flex.large
           taints:
             - key: app
               value: nginx
@@ -138,18 +93,20 @@ resource "kubectl_manifest" "karpenter_nodepool" {
 
 resource "kubectl_manifest" "karpenter_nodeclass" {
   yaml_body = <<-YAML
-    apiVersion: karpenter.k8s.aws/v1beta1
+    apiVersion: karpenter.k8s.aws/v1
     kind: EC2NodeClass
     metadata:
       name: default
     spec:
       amiFamily: Bottlerocket
-      role: ${module.karpenter.role_name}
+      amiSelectorTerms:
+        - alias: bottlerocket@latest
+      role: ${module.eks.karpenter_role_name}
       subnetSelectorTerms:
       - tags:
           karpenter.sh/discovery: ${module.eks.cluster_name}
       securityGroupSelectorTerms:
-      - id: ${module.karpenter_node_sg.security_group_id}
+      - id: ${module.eks.karpenter_security_group_id}
   YAML
 
   depends_on = [
